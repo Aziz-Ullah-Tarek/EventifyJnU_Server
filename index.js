@@ -28,6 +28,7 @@ const Event = require('./models/Event');
 const Room = require('./models/Room');
 const RoomBooking = require('./models/RoomBooking');
 const VolunteerApplication = require('./models/VolunteerApplication');
+const User = require('./models/User');
 
 // Basic Route
 app.get('/', (req, res) => {
@@ -739,6 +740,81 @@ app.get('/api/bookings/stats/summary', async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ message: 'Error fetching statistics', error });
+  }
+});
+
+// ============================================
+// USER API ROUTES
+// ============================================
+
+// Sync user from Firebase (Create or Update)
+app.post('/api/users/sync', async (req, res) => {
+  try {
+    const { email, name, photoURL, studentID } = req.body;
+    
+    if (!email) {
+      return res.status(400).json({ message: 'Email is required' });
+    }
+
+    let user = await User.findOne({ email: email.toLowerCase() });
+
+    if (user) {
+      // Update existing user info
+      user.name = name || user.name;
+      user.photoURL = photoURL || user.photoURL;
+      if (studentID) user.studentID = studentID;
+      user.updatedAt = new Date();
+      await user.save();
+      return res.status(200).json({ message: 'User updated successfully', user });
+    } else {
+      // Create new user
+      const newUser = new User({
+        email: email.toLowerCase(),
+        name: name || 'User',
+        photoURL: photoURL || '',
+        studentID: studentID || '',
+        role: 'student' // Default role
+      });
+      await newUser.save();
+      return res.status(201).json({ message: 'User created successfully', user: newUser });
+    }
+  } catch (error) {
+    console.error('Error syncing user:', error);
+    res.status(500).json({ message: 'Internal server error', error: error.message });
+  }
+});
+
+// Get user by email
+app.get('/api/users/:email', async (req, res) => {
+  try {
+    const user = await User.findOne({ email: req.params.email.toLowerCase() });
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+    res.status(200).json(user);
+  } catch (error) {
+    res.status(500).json({ message: 'Error fetching user', error: error.message });
+  }
+});
+
+// Update user role (Admin only - for future implementation)
+app.put('/api/users/:email/role', async (req, res) => {
+  try {
+    const { role } = req.body;
+    if (!['student', 'moderator', 'admin'].includes(role)) {
+      return res.status(400).json({ message: 'Invalid role' });
+    }
+
+    const user = await User.findOneAndUpdate(
+      { email: req.params.email.toLowerCase() },
+      { role, updatedAt: new Date() },
+      { new: true }
+    );
+
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    res.status(200).json({ message: 'User role updated', user });
+  } catch (error) {
+    res.status(500).json({ message: 'Error updating user role', error: error.message });
   }
 });
 
